@@ -43,7 +43,7 @@ Außerdem hält Tacho deinen Mac auf Wunsch wach, auch zugeklappt.
 
 ## Datenschutz und Kosten
 
-- **Kein Netzwerkzugriff, kein Konto, kein Tracking.** Der einzige netzwerkbezogene Code liest Verkehrszähler.
+- **Kein Netzwerkzugriff, kein Konto, kein Tracking.** Der einzige netzwerkbezogene Code liest Verkehrszähler. Für die Werte je App lässt Tacho das Systemwerkzeug `nettop` als Kindprozess mitlaufen; es endet zusammen mit Tacho.
 - **Nichts wird auf die Platte geschrieben.** Der 24-Stunden-Verlauf liegt nur im Arbeitsspeicher und ist nach einem Neustart weg.
 - **Wenig Last** (gemessen auf einem MacBook mit M-Chip):
   - Etwa 0,05 % CPU im Hintergrund, mit Wert in der Menüleiste.
@@ -99,7 +99,9 @@ Einschalten unter Einstellungen (Zahnrad) › **Bei der Anmeldung starten**.
 - **Wach halten** nutzt eine normale Energie-Zusicherung von macOS. Es braucht kein Passwort und endet, wenn du Tacho beendest.
 - **Zugeklappt weiterlaufen** ändert eine systemweite Einstellung (`pmset disablesleep`). Es braucht dein Administratorpasswort und **bleibt auch nach einem Neustart aktiv**, bis du es wieder ausschaltest. Ein zugeklapptes MacBook in einer Tasche kann warm werden. Solange es an ist, zeigt Tacho einen Punkt am Symbol.
 - **Werte je App sind Messungen von macOS.** Energie und Rechenzeit kommen aus den Zählern des Kernels je Prozess, die Gesamtleistung aus der Leistungstelemetrie des Akkus. Sie stimmen gut mit der Aktivitätsanzeige überein, aber nicht auf die Nachkommastelle.
-- **Netzwerk** zählt nur Verkehr nach außen, nicht den Verkehr zwischen Prozessen auf deinem Mac.
+- **Die Gesamtleistung ist ein Minutenmittel.** macOS erneuert die Leistungstelemetrie des Akkus nur etwa einmal pro Minute. Tacho zeigt das exakte Mittel zwischen zwei Aktualisierungen, gekennzeichnet mit „Ø 1 Min.“, statt des einzelnen Sekundenwerts, den die Telemetrie auch enthält.
+- **Sehr kurzlebige Prozesse werden keiner App zugerechnet.** Ein Prozess, der zwischen zwei Messungen startet und endet (alle 2 Sekunden bei offenem Fenster, alle 60 Sekunden im Hintergrund), hinterlässt keine Zähler. Seine Last steckt in der Summe des Macs, erscheint aber unter „Übrige“ statt bei seiner App. Typisch sind Builds und Skripte, die viele kleine Prozesse starten.
+- **Netzwerk** zählt nur Verkehr nach außen, nicht den Verkehr zwischen Prozessen auf deinem Mac. Die Werte je App liegen etwas unter der Summe: Die Summe wird an der Netzwerkschnittstelle gezählt und enthält Paket-Overhead und Systemverkehr, der zu keinem Prozess gehört.
 
 ## Deinstallieren
 
@@ -115,11 +117,11 @@ Tacho speichert nur wenige Einstellungen, etwa die gewählte Kennzahl. Du entfer
 |---|---|
 | Energie, Rechenzeit, Speicher je Prozess | `proc_pid_rusage` (`ri_energy_nj`, Nutzer- und Systemzeit, `ri_phys_footprint`) |
 | Zu welcher App ein Prozess gehört | der laut macOS zuständige Prozess, sonst die Kette der Elternprozesse |
-| Gesamtleistung, Netzteil, Akku | `AppleSmartBattery` (`PowerTelemetryData`, `BatteryData`) |
+| Gesamtleistung, Netzteil, Akku | `AppleSmartBattery` (`PowerTelemetryData`: aufsummierte Zähler, gemittelt zwischen zwei Aktualisierungen; `BatteryData`) |
 | CPU-Last, je Kern | `host_statistics`, `host_processor_info`; Kernarten aus dem Gerätebaum |
 | GPU-Auslastung | `IOAccelerator` (`PerformanceStatistics`) |
 | Speicher, Speicherdruck, Auslagerung | `host_statistics64`, `kern.memorystatus_vm_pressure_level`, `vm.swapusage` |
-| Netzwerk je Prozess | `nettop` (nur Verkehr nach außen) |
+| Netzwerk je Prozess | ein dauerhaft laufendes `nettop` (nur Verkehr nach außen), damit auch geschlossene Verbindungen zählen |
 | Netzwerk gesamt | Zähler der Schnittstellen (`NET_RT_IFLIST2`, nur WLAN, Ethernet und Mobilfunk) |
 | Wärme | `ProcessInfo.thermalState` |
 

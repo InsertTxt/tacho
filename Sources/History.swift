@@ -66,8 +66,10 @@ struct HistoryPoint: Identifiable {
 /// Verlauf der letzten 24 Stunden, nur im Arbeitsspeicher.
 ///
 /// Im Hintergrund ein Punkt pro Minute, bei offenem Verlaufsfenster alle 5 Sekunden.
-/// Die Zähler des Kernels (Energie, CPU-Zeit) sind kumulativ: Jeder Punkt trägt deshalb
-/// den exakten Mittelwert seines Intervalls, auch bei seltener Messung.
+/// Die Zähler des Kernels (Energie, CPU-Zeit) und der Leistungstelemetrie sind kumulativ:
+/// Jeder Punkt trägt deshalb den Mittelwert seines Intervalls, auch bei seltener Messung.
+/// Nicht erfasst wird nur, was ein Prozess verbraucht, der zwischen zwei Messungen startet
+/// und wieder endet; diese Last steckt in der Summe des Macs, aber bei keiner App.
 @MainActor
 final class HistoryStore: ObservableObject {
     static let retention: TimeInterval = 24 * 3600
@@ -104,6 +106,7 @@ final class HistoryStore: ObservableObject {
 
     private let sampler = EnergySampler()
     private let loadSampler = SystemLoadSampler()
+    private var meter = PowerMeter()
     private var timer: Timer?
     private var lastDate: Date?
     /// Symbole je App-Name, für die Tabelle im Verlaufsfenster.
@@ -204,20 +207,23 @@ final class HistoryStore: ObservableObject {
         sampling = false
         generation += 1
         _ = loadSampler.sample()
+        // Ausgangsstand der Leistungszähler: Der nächste Punkt mittelt ab hier.
+        meter = PowerMeter()
+        var status = PowerStatus.read(includeBattery: false)
+        meter.apply(&status)
         lastDate = Date()
         lastUptime = DispatchTime.now().uptimeNanoseconds
         measure { _, _ in }
     }
 
-    /// Sammelt die Zählerstände im Hintergrund ein (Helfer und nettop sind eigene Prozesse)
+    /// Sammelt die Zählerstände im Hintergrund ein (der Helfer ist ein eigener Prozess)
     /// und wertet sie auf dem Main-Actor aus.
     private func measure(_ completion: @escaping @MainActor @Sendable (HistoryStore, PowerSample?) -> Void) {
         guard !sampling else { return }
         sampling = true
         sampler.helperPath = HelperIntegrity.isInstalled() ? HelperIntegrity.helperPath : nil
         let generation = generation
-        EnergySampler.collectInBackground(helperPath: sampler.helperPath,
-                                          network: sampler.wantsNetwork()) { [weak self] raw in
+        EnergySampler.collectInBackground(helperPath: sampler.helperPath) { [weak self] raw in
             guard let self, generation == self.generation else { return }
             self.sampling = false
             completion(self, self.sampler.process(raw))
@@ -272,7 +278,9 @@ final class HistoryStore: ObservableObject {
             if let icon = app.icon { icons[app.name] = icon }
         }
         let services = sample.servicesTotal
-        let power = PowerStatus.read()
+        // Mittlere Leistung seit dem vorigen Punkt aus den Zählern der Telemetrie, kein Sekundenwert.
+        var power = PowerStatus.read()
+        meter.apply(&power)
         battery = power.battery
         let systemWatts = power.systemWatts ?? sample.total
         let point = HistoryPoint(
@@ -297,6 +305,7 @@ final class HistoryStore: ObservableObject {
 
         processes = sample.processes
         appNames = sample.appNames
+        directory.forget(sample.reusedPids)
         directory.prune(keeping: Set(sample.processes.map(\.pid)))
         runners = runnerTracker.update(sample.processes, appNames: sample.appNames,
                                        directory: directory, now: now, interval: interval)

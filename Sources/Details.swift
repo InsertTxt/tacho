@@ -601,19 +601,36 @@ struct DetailPanel: View {
         let totalText = MemoryInsights.gb(total)
         return VStack(alignment: .leading, spacing: 10) {
             sectionTitle(tr("Aufteilung", "Breakdown"), tr("jetzt, \(totalText) gesamt", "now, \(totalText) total"))
-            TreemapView(nodes: treemapNodes(point, colors: colors), total: total) { row in
+            let map = treemapNodes(point, colors: colors)
+            TreemapView(nodes: map.nodes, total: total) { row in
                 perform(.showProcesses(row: row))
             }
             .frame(height: 200)
-            Text(facts.joined(separator: " · "))
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(facts.joined(separator: " · "))
+                    .monospacedDigit()
+                if map.scaled {
+                    Text(tr("Apps zählen komprimierten Speicher in voller Größe mit; "
+                            + "ihre Flächen sind auf den tatsächlich belegten Speicher verkleinert.",
+                            "Apps count compressed memory at full size; "
+                            + "their areas are scaled down to the memory actually in use."))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
     }
 
     /// Apps (mit ihren Prozessen), Dienste, fest zugeteilter Speicher, frei.
-    private func treemapNodes(_ point: HistoryPoint, colors: [String: Int]) -> [TreemapNode] {
+    ///
+    /// Die Flächen ergeben zusammen den eingebauten Speicher. Der Speicher je Prozess (wie in
+    /// der Aktivitätsanzeige) enthält aber komprimierte Seiten in voller Größe und teils fest
+    /// zugeteilten Speicher: Alle Prozesse plus „Fest zugeteilt“ sind mehr, als wirklich belegt
+    /// ist (gemessen 12,4 GB gegenüber 10,8 GB). Ohne Abgleich fiele „Frei und Cache“ um die
+    /// Differenz zu klein aus. Deshalb teilen sich die Prozesse anteilig die Fläche, die das
+    /// System als belegt meldet; die Beschriftung nennt weiter ihren Wert aus der Messung.
+    private func treemapNodes(_ point: HistoryPoint, colors: [String: Int]) -> (nodes: [TreemapNode], scaled: Bool) {
         let total = Double(point.memoryTotal)
         var byApp: [String: [ProcessSample]] = [:]
         var services: [ProcessSample] = []
@@ -686,20 +703,34 @@ struct DetailPanel: View {
                                      detail: processes(services.count), row: servicesName))
         }
         let wired = Double(point.memoryWired)
+        let room = max(0, Double(point.memoryUsed) - wired)
+        let footprints = nodes.reduce(0) { $0 + $1.value }
+        var scaled = false
+        if footprints > room, footprints > 0 {
+            let factor = room / footprints
+            for index in nodes.indices { nodes[index].weight = nodes[index].value * factor }
+            // Erst erwähnen, wenn man es den Flächen ansieht.
+            scaled = factor < 0.95
+        } else if room - footprints >= total * 0.01 {
+            nodes.append(TreemapNode(id: "system", name: tr("Übriges System", "Other System"),
+                                     value: room - footprints, color: Color.gray.opacity(0.42),
+                                     detail: tr("Belegt, aber keinem Prozess zugerechnet",
+                                                "In use, not attributed to a process")))
+        }
         if wired > 0 {
             nodes.append(TreemapNode(id: "wired", name: tr("Fest zugeteilt", "Wired"), value: wired,
                                      color: Color.gray.opacity(0.55),
                                      detail: tr("System und Treiber, nicht auslagerbar",
                                                 "System and drivers, never swapped out")))
         }
-        let used = nodes.reduce(0) { $0 + $1.value }
+        let used = nodes.reduce(0) { $0 + ($1.weight ?? $1.value) }
         if total - used > 0 {
             nodes.append(TreemapNode(id: "frei", name: tr("Frei und Cache", "Free & Cached"), value: total - used,
                                      color: Color.primary.opacity(0.05),
                                      detail: tr("Dateizwischenspeicher, sofort verfügbar",
                                                 "File cache, available immediately")))
         }
-        return nodes
+        return (nodes, scaled)
     }
 
     // MARK: Apps im Zeitraum – Zeilen wie in der Übersicht, mit Pfeil zu den Prozessen

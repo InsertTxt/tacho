@@ -344,7 +344,11 @@ struct ContentView: View {
                 segments.append(Segment(label: tr("Display und System", "Display & System"), value: total - apps,
                                         text: watts(total - apps)))
             }
-            return Summary(value: number(total), unit: "W", whole: total, segments: segments)
+            // Die Telemetrie liefert nur etwa einmal pro Minute neue Werte: als Mittel ausweisen,
+            // damit die Zahl nicht wie ein Sekundenwert neben den Apps steht.
+            return Summary(value: number(total), unit: "W",
+                           context: model.power.averaged ? tr("Ø\u{00A0}1\u{00A0}Min.", "1‑min\u{00A0}avg") : nil,
+                           whole: total, segments: segments)
         case .cpu:
             let user = load.cpuUser ?? 0
             let system = load.cpuSystem ?? 0
