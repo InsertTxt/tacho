@@ -102,8 +102,13 @@ final class HistoryStore {
 
     /// Verlaufsfenster offen: dichter messen.
     var detailOpen = false {
-        didSet { if detailOpen != oldValue { schedule() } }
+        didSet {
+            if detailOpen { everOpened = true }
+            if detailOpen != oldValue { schedule() }
+        }
     }
+    /// Schon einmal geöffnet: Ab dann zeichnet der Verlauf auch im Hintergrund (ggf. seltener).
+    private var everOpened = false
 
     @ObservationIgnored private let sampler = EnergySampler()
     @ObservationIgnored private let loadSampler = SystemLoadSampler()
@@ -231,9 +236,16 @@ final class HistoryStore {
         }
     }
 
+    /// Nach Änderung von „Weniger Systemverbrauch“ (Einstellungen) neu planen.
+    func reschedule() { schedule() }
+
     private func schedule() {
         timer?.invalidate()
-        let interval: TimeInterval = detailOpen ? 5 : 60
+        timer = nil
+        let lowImpact = UserDefaults.standard.bool(forKey: "lowImpact")
+        // „Weniger Systemverbrauch“ und das Fenster war noch nie offen: kein Hintergrund-Verlauf.
+        if lowImpact && !detailOpen && !everOpened { return }
+        let interval: TimeInterval = detailOpen ? 5 : (lowImpact ? 300 : 60)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.record() }
         }

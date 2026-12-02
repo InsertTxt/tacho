@@ -52,6 +52,7 @@ Tacho also keeps your Mac awake on demand, with or without the lid closed.
 **Other**
 - English and German, following your system language.
 - Light and dark mode, VoiceOver, Reduce Motion.
+- Optional **Lower system impact** (Settings): the 24 h history starts when the window is first opened, and background measurements (menu bar value, nettop) run at larger intervals. Background use drops to a few hundredths of a percent of one core.
 
 ## Privacy and cost
 
