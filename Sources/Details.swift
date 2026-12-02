@@ -184,9 +184,9 @@ func insights(for metric: Metric, points: [HistoryPoint], history: HistoryStore,
 }
 
 struct DetailPanel: View {
-    @Bindable var model: PowerModel
-    let sleep: SleepController
-    let history: HistoryStore
+    @ObservedObject var model: PowerModel
+    @ObservedObject var sleep: SleepController
+    @ObservedObject var history: HistoryStore
     /// Zeile, die beim Öffnen aufgeklappt wird (Aktion der Warnzeile in der Übersicht).
     var initialTarget: String?
 
@@ -195,7 +195,7 @@ struct DetailPanel: View {
     @State private var expanded: Set<String> = []
     @State private var scrollTarget: String?
     @State private var terminating: ProcessGroup?
-    @State private var cores = CoreMonitor()
+    @StateObject private var cores = CoreMonitor()
     @State private var contentHeight: CGFloat = 300
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -245,8 +245,8 @@ struct DetailPanel: View {
                 }
                 .frame(height: min(contentHeight, maxHeight))
                 .padding(.trailing, -scrollerGutter)
-                .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: scrollTarget) { _, target in
+                .scrollBounceBehaviorCompat()
+                .onChangeCompat(of: scrollTarget) { target in
                     guard let target else { return }
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
                         proxy.scrollTo(target, anchor: .top)
@@ -934,8 +934,7 @@ private struct HistoryChart: View {
                     .foregroundStyle(.primary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     // Innerhalb des Diagramms halten: Darüber schneidet der scrollende Bereich ab.
-                    .annotation(position: .top, spacing: 4,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotationCompat(position: .top, spacing: 4) {
                         hoverCard(selected)
                     }
             }
@@ -943,7 +942,7 @@ private struct HistoryChart: View {
         .chartForegroundStyleScale(domain: names, range: styles)
         .chartXScale(domain: domain)
         .chartYScale(domain: 0...yMaximum)
-        .chartXSelection(value: $hovered)
+        .chartXSelectionCompat(value: $hovered, domain: domain)
         .chartLegend(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in

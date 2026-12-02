@@ -153,7 +153,8 @@ struct TreemapView: View {
         let width = rect.width - 12
         let unbounded = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)
         func resolved(_ string: String) -> GraphicsContext.ResolvedText {
-            context.resolve(Text(string).font(font).foregroundStyle(color))
+            // foregroundColor statt Text.foregroundStyle: Letzteres gäbe es erst ab macOS 14.
+            context.resolve(Text(string).font(font).foregroundColor(color))
         }
         // Längstes Präfix, das mit „…“ in die Breite passt.
         var title = name
@@ -173,7 +174,7 @@ struct TreemapView: View {
         let nameSize = nameText.measure(in: unbounded)
         context.draw(nameText, at: CGPoint(x: rect.minX + 6, y: rect.minY + 3), anchor: .topLeading)
         let amount = context.resolve(Text(MemoryInsights.gb(value)).font(font).monospacedDigit()
-            .foregroundStyle(color.opacity(0.75)))
+            .foregroundColor(color.opacity(0.75)))
         let amountSize = amount.measure(in: unbounded)
         if rect.height >= nameSize.height * 2 + 6, amountSize.width <= width {
             context.draw(amount, at: CGPoint(x: rect.minX + 6, y: rect.minY + 3 + nameSize.height),
@@ -199,11 +200,8 @@ private struct TreemapHover: View {
         let child = pointer.flatMap { point in hit?.children.first { $0.rect.contains(point) }?.node }
         Color.clear
             .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let location): pointer = location
-                case .ended: pointer = nil
-                }
+            .onHoverTrackingCompat { point in
+                pointer = point
             }
             .onTapGesture { location in
                 if let row = placed.first(where: { $0.rect.contains(location) })?.node.row { open(row) }

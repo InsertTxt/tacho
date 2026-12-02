@@ -1,6 +1,5 @@
 import Foundation
 import IOKit.pwr_mgt
-import Observation
 
 /// Ergebnis eines Hilfsprogramms (pmset, osascript).
 struct RunResult: Sendable {
@@ -14,31 +13,31 @@ struct RunResult: Sendable {
 }
 
 /// Steuert die beiden Ruhezustand-Schalter.
-@MainActor @Observable
-final class SleepController {
+@MainActor
+final class SleepController: ObservableObject {
     /// true = Mac darf bei Inaktivität einschlafen (Normalzustand).
-    private(set) var idleSleepAllowed = true
+    @Published private(set) var idleSleepAllowed = true
     /// Zeitpunkt, zu dem das Wachhalten automatisch endet; nil = unbegrenzt.
-    private(set) var awakeUntil: Date?
+    @Published private(set) var awakeUntil: Date?
     /// Seit wann der Mac wach gehalten wird; nil = nicht wach gehalten.
-    private(set) var awakeSince: Date?
+    @Published private(set) var awakeSince: Date?
     /// Gewählte Dauer des Wachhaltens in Stunden; 0 = bis zum Ausschalten.
-    var awakeHours: Int {
+    @Published var awakeHours: Int {
         didSet {
             UserDefaults.standard.set(awakeHours, forKey: "awakeHours")
             if !idleSleepAllowed { scheduleExpiry() }
         }
     }
     /// Gesetzt, wenn sich das Wachhalten nicht einschalten ließ.
-    private(set) var awakeFailed = false
+    @Published private(set) var awakeFailed = false
     /// true = Zuklappen versetzt den Mac in den Ruhezustand (Normalzustand).
-    private(set) var lidSleepEnabled = true
-    private(set) var lidChangePending = false
+    @Published private(set) var lidSleepEnabled = true
+    @Published private(set) var lidChangePending = false
     /// Gesetzt, wenn pmset fehlschlug (nicht bei „Abbrechen“); bleibt bis zum nächsten Versuch.
-    private(set) var lidChangeFailed = false
+    @Published private(set) var lidChangeFailed = false
 
-    @ObservationIgnored private var assertion: IOPMAssertionID = 0
-    @ObservationIgnored private var expiry: Timer?
+    private var assertion: IOPMAssertionID = 0
+    private var expiry: Timer?
 
     init() {
         awakeHours = UserDefaults.standard.integer(forKey: "awakeHours")

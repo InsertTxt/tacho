@@ -52,10 +52,10 @@ Tacho also keeps your Mac awake on demand, with or without the lid closed.
 
 ## Requirements
 
-- macOS 14 (Sonoma) or later. On macOS 26 (Tahoe) the window uses Liquid Glass; on macOS 14 and 15 it has a plain background.
+- macOS 13 (Ventura) or later. On macOS 26 (Tahoe) the window uses Liquid Glass; on older versions it has a plain background.
 - A Mac with Apple Silicon
 
-Tacho is developed and tested on macOS 26. It builds for macOS 14 and 15, but has not been tested there yet. Reports are welcome.
+Tacho is developed and tested on macOS 26. It builds down to macOS 13, but has only been tested on macOS 26 so far. Reports are welcome.
 
 ## Installation
 
@@ -67,7 +67,7 @@ Tacho is developed and tested on macOS 26. It builds for macOS 14 and 15, but ha
 
 ### Build from source
 
-Building requires **Xcode 26**, also when you build for macOS 14 or 15. The Command Line Tools alone are not enough: current SwiftUI property wrappers such as `@State` are macros whose compiler plugin only ships with Xcode.
+Building requires **Xcode 26**, also when you build for macOS 13. The Command Line Tools alone are not enough: current SwiftUI property wrappers such as `@State` are macros whose compiler plugin only ships with Xcode.
 
 ```bash
 git clone https://github.com/InsertTxt/tacho.git

@@ -9,7 +9,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Generated
 
 # Zuerst der Helfer: Sein SHA-256 wird in die App einkompiliert (HelperHash.swift),
 # damit die App die gebündelte und die installierte Root-Binary prüfen kann.
-clang -O2 -Wall -target arm64-apple-macosx14.0 \
+clang -O2 -Wall -target arm64-apple-macosx13.0 \
   Helper/helper.c -o "$APP/Contents/Resources/tacho-helper"
 HASH="$(shasum -a 256 "$APP/Contents/Resources/tacho-helper" | cut -d' ' -f1)"
 cat >build/Generated/HelperHash.swift <<SWIFT
@@ -20,7 +20,7 @@ enum HelperHash {
 SWIFT
 
 swiftc -O -swift-version 6 -parse-as-library \
-  -target arm64-apple-macosx14.0 \
+  -target arm64-apple-macosx13.0 \
   Sources/*.swift build/Generated/HelperHash.swift -o "$APP/Contents/MacOS/Tacho"
 
 # Sprachen: Englisch ist Standard, Deutsch bei deutschem System. Die Texte stehen im Code
@@ -32,11 +32,11 @@ for lang in en de; do
 done
 
 # Programmsymbol: Icon-Composer-Datei (Liquid Glass) → Assets.car und Tacho.icns.
-# macOS 26 nimmt das Glas-Symbol aus Assets.car, macOS 14 und 15 die Tacho.icns.
+# macOS 26 nimmt das Glas-Symbol aus Assets.car, ältere macOS-Versionen die Tacho.icns.
 # actool gibt es nur mit Xcode; Xcode braucht der Build ohnehin (SwiftUI-Makros wie @State
 # liegen nur dort, nicht in den Command Line Tools).
 xcrun actool Icon/Tacho.icon --compile "$APP/Contents/Resources" --platform macosx \
-  --minimum-deployment-target 14.0 --app-icon Tacho \
+  --minimum-deployment-target 13.0 --app-icon Tacho \
   --output-partial-info-plist build/Generated/icon.plist >/dev/null
 
 cat >"$APP/Contents/Info.plist" <<'PLIST'
@@ -55,7 +55,7 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>

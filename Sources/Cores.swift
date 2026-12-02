@@ -1,11 +1,10 @@
 import Foundation
 import IOKit
-import Observation
 import SwiftUI
 
 /// Last je Kern und der GPU für das Kernraster. Misst nur, solange das Raster sichtbar ist.
-@MainActor @Observable
-final class CoreMonitor {
+@MainActor
+final class CoreMonitor: ObservableObject {
     struct Series: Identifiable {
         let id: Int
         var values: [Double] = []
@@ -17,16 +16,16 @@ final class CoreMonitor {
     /// 60 Sekunden Verlauf je Kern.
     static let capacity = 31
 
-    private(set) var performance: [Series] = []
-    private(set) var efficiency: [Series] = []
-    private(set) var gpu: Series?
+    @Published private(set) var performance: [Series] = []
+    @Published private(set) var efficiency: [Series] = []
+    @Published private(set) var gpu: Series?
     /// Bezeichnung der schnellen Kerne laut System („Super“ oder „Performance“).
     let performanceTitle: String
 
-    @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var last: [(busy: UInt64, total: UInt64)] = []
-    @ObservationIgnored private var kinds: [Bool] = []   // true = Effizienzkern, je CPU-Nummer
-    @ObservationIgnored private let host = mach_host_self()
+    private var timer: Timer?
+    private var last: [(busy: UInt64, total: UInt64)] = []
+    private var kinds: [Bool] = []   // true = Effizienzkern, je CPU-Nummer
+    private let host = mach_host_self()
 
     init() {
         let name = Self.sysctlString("hw.perflevel0.name") ?? "Performance"
@@ -210,7 +209,7 @@ private func corePercent(_ value: Double) -> String {
 /// die Last der letzten 60 Sekunden als Fläche; die rechte Kante ist der aktuelle Wert.
 /// Für die Spalte von 320 pt: Prozentwerte je Gruppe, der Einzelwert beim Überfahren.
 struct CoreGridSection: View {
-    let monitor: CoreMonitor
+    @ObservedObject var monitor: CoreMonitor
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

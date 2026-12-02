@@ -1,5 +1,4 @@
 import AppKit
-import Observation
 
 /// Werte einer App in einem Messintervall (Mittelwerte über das Intervall).
 struct AppSnapshot: Sendable {
@@ -69,48 +68,48 @@ struct HistoryPoint: Identifiable {
 /// Im Hintergrund ein Punkt pro Minute, bei offenem Verlaufsfenster alle 5 Sekunden.
 /// Die Zähler des Kernels (Energie, CPU-Zeit) sind kumulativ: Jeder Punkt trägt deshalb
 /// den exakten Mittelwert seines Intervalls, auch bei seltener Messung.
-@MainActor @Observable
-final class HistoryStore {
+@MainActor
+final class HistoryStore: ObservableObject {
     static let retention: TimeInterval = 24 * 3600
     /// Bis zu diesem Alter bleiben dichte Punkte erhalten, danach eine Minute je Punkt.
     static let denseWindow: TimeInterval = 15 * 60
 
-    private(set) var points: [HistoryPoint] = []
+    @Published private(set) var points: [HistoryPoint] = []
     /// Akkuzustand der letzten Messung (für Restlaufzeit und Akkuanteil).
-    private(set) var battery: PowerStatus.Battery?
+    @Published private(set) var battery: PowerStatus.Battery?
 
     /// Alle Prozesse der letzten Messung, für den Prozessbaum im Verlaufsfenster.
-    private(set) var processes: [ProcessSample] = []
+    @Published private(set) var processes: [ProcessSample] = []
     /// App-Name je Besitzer-PID; Prozesse ohne Eintrag gehören zu Hintergrunddiensten.
-    private(set) var appNames: [pid_t: String] = [:]
+    @Published private(set) var appNames: [pid_t: String] = [:]
     /// Prozessgruppen, die seit einiger Zeit viel rechnen (Hinweis „Dauerläufer“).
-    private(set) var runners: [RunnerGroup] = []
-    @ObservationIgnored let directory = ProcessDirectory()
+    @Published private(set) var runners: [RunnerGroup] = []
+    let directory = ProcessDirectory()
     /// Seit wann gemessen wird; Untergrenze für „nicht im Vordergrund seit …“.
-    @ObservationIgnored let trackingStart = Date()
+    let trackingStart = Date()
     /// Wann eine App zuletzt im Vordergrund war (nach Name).
-    @ObservationIgnored private(set) var lastActive: [String: Date] = [:]
-    @ObservationIgnored private(set) var frontmost: String?
-    @ObservationIgnored private var activationObserver: NSObjectProtocol?
-    @ObservationIgnored private var runnerTracker = RunnerTracker()
+    private(set) var lastActive: [String: Date] = [:]
+    private(set) var frontmost: String?
+    private var activationObserver: NSObjectProtocol?
+    private var runnerTracker = RunnerTracker()
     /// Zuletzt beobachtete lange Pause ohne Eingabe (mindestens 10 Minuten).
-    @ObservationIgnored private var longIdle: (seconds: TimeInterval, at: Date)?
+    private var longIdle: (seconds: TimeInterval, at: Date)?
     /// Betriebszeit ohne Ruhezustand bei der letzten Messung, in Nanosekunden.
-    @ObservationIgnored private var lastUptime: UInt64 = 0
+    private var lastUptime: UInt64 = 0
 
     /// Verlaufsfenster offen: dichter messen.
-    var detailOpen = false {
+    @Published var detailOpen = false {
         didSet { if detailOpen != oldValue { schedule() } }
     }
 
-    @ObservationIgnored private let sampler = EnergySampler()
-    @ObservationIgnored private let loadSampler = SystemLoadSampler()
-    @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var lastDate: Date?
+    private let sampler = EnergySampler()
+    private let loadSampler = SystemLoadSampler()
+    private var timer: Timer?
+    private var lastDate: Date?
     /// Symbole je App-Name, für die Tabelle im Verlaufsfenster.
-    @ObservationIgnored private(set) var icons: [String: NSImage] = [:]
+    private(set) var icons: [String: NSImage] = [:]
     /// Weggeklickte Insights mit Zeitpunkt; erscheinen eine Stunde lang nicht erneut.
-    private(set) var dismissed: [String: Date] = [:]
+    @Published private(set) var dismissed: [String: Date] = [:]
 
     func dismiss(_ id: String) { dismissed[id] = Date() }
 
@@ -119,7 +118,7 @@ final class HistoryStore {
     }
 
     /// Feste Farbe je App, damit eine App auf allen Seiten gleich aussieht.
-    @ObservationIgnored private var colorSlots: [String: Int] = [:]
+    private var colorSlots: [String: Int] = [:]
 
     init() {
         sampler.smoothing = false
@@ -155,8 +154,8 @@ final class HistoryStore {
         quittableCache = names
         return names
     }
-    @ObservationIgnored private var quittableCache: Set<String>?
-    @ObservationIgnored private var appListObservers: [NSObjectProtocol] = []
+    private var quittableCache: Set<String>?
+    private var appListObservers: [NSObjectProtocol] = []
 
     private func observeAppList() {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -195,9 +194,9 @@ final class HistoryStore {
     }
 
     /// Eine Messung ist unterwegs; die nächste wartet, statt sich dahinter zu stauen.
-    @ObservationIgnored private var sampling = false
+    private var sampling = false
     /// Zählt bei jedem Neuaufsetzen hoch; Ergebnisse älterer Messungen werden verworfen.
-    @ObservationIgnored private var generation = 0
+    private var generation = 0
 
     /// Setzt die Zähler neu auf: Die nächste Messung liefert nur den Vergleichswert.
     private func prime() {

@@ -134,9 +134,9 @@ private extension View {
 }
 
 struct ContentView: View {
-    @Bindable var model: PowerModel
-    @Bindable var sleep: SleepController
-    let history: HistoryStore
+    @ObservedObject var model: PowerModel
+    @ObservedObject var sleep: SleepController
+    @ObservedObject var history: HistoryStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSettings = false
     @State private var servicesExpanded = false
@@ -182,10 +182,10 @@ struct ContentView: View {
         .padding(.bottom, 12)
         // Esc führt aus der Detailebene zurück; erst in der Übersicht schließt es das Fenster.
         .onExitCommand { if detail { setDetail(false) } }
-        .onKeyPress(.escape) {
-            guard detail else { return .ignored }
+        .keyPressEscapeCompat {
+            guard detail else { return false }
             setDetail(false)
-            return .handled
+            return true
         }
         .background {
             // ⌘1 bis ⌘4 wechseln die Kennzahl, auf beiden Ebenen.

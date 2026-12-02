@@ -1,4 +1,3 @@
-import Observation
 import ServiceManagement
 import SwiftUI
 
@@ -38,9 +37,9 @@ enum Main {
 }
 
 struct TachoApp: App {
-    @State private var model = PowerModel()
-    @State private var sleep = SleepController()
-    @State private var history = HistoryStore()
+    @StateObject private var model = PowerModel()
+    @StateObject private var sleep = SleepController()
+    @StateObject private var history = HistoryStore()
 
     var body: some Scene {
         MenuBarExtra {
@@ -162,40 +161,41 @@ enum HelperState {
 /// Misst die Apps nur, solange das Fenster offen ist. Im Hintergrund läuft höchstens
 /// eine Abfrage der Gesamtleistung alle 30 Sekunden (für die Menüleiste, abschaltbar).
 ///
-/// @Observable statt ObservableObject: Jede Ansicht hängt nur an den Werten, die sie liest.
-/// Die Menüleiste wird so nicht bei jeder Messung der App-Liste neu ausgewertet.
-@MainActor @Observable
-final class PowerModel {
+/// ObservableObject statt @Observable (macOS 14+): damit die App auch auf macOS 13 läuft.
+/// Nur die von Ansichten gelesenen Werte sind @Published; die Menüleiste wird so nicht bei
+/// jeder Messung der App-Liste neu ausgewertet.
+@MainActor
+final class PowerModel: ObservableObject {
     /// Apps und Dienste, sortiert nach der gewählten Kennzahl.
-    private(set) var apps: [AppPower] = []
-    private(set) var services: [AppPower] = []
-    private(set) var servicesTotal: AppPower?
+    @Published private(set) var apps: [AppPower] = []
+    @Published private(set) var services: [AppPower] = []
+    @Published private(set) var servicesTotal: AppPower?
     /// Leistung aller gemessenen Prozesse zusammen.
-    private(set) var appsWatts: Double = 0
+    @Published private(set) var appsWatts: Double = 0
 
     /// Gewählte Kennzahl; wird gemerkt und ordnet die Liste sofort neu (ohne Verzögerung).
-    var metric: Metric {
+    @Published var metric: Metric {
         didSet {
             UserDefaults.standard.set(metric.rawValue, forKey: "metric")
             apps = apps.sorted { metric.value(of: $0) > metric.value(of: $1) }
             services = services.sorted { metric.value(of: $0) > metric.value(of: $1) }
         }
     }
-    private(set) var power = PowerStatus()
+    @Published private(set) var power = PowerStatus()
     /// Prozessor und Speicher des ganzen Systems; nur bei offenem Fenster gemessen.
-    private(set) var load = SystemLoad()
+    @Published private(set) var load = SystemLoad()
     /// Text neben dem Blitz; wird nur gesetzt, wenn er sich ändert.
-    private(set) var menuBarText: String?
+    @Published private(set) var menuBarText: String?
 
-    @ObservationIgnored private let sampler = EnergySampler()
-    @ObservationIgnored private let loadSampler = SystemLoadSampler()
-    @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var backgroundTimer: Timer?
+    private let sampler = EnergySampler()
+    private let loadSampler = SystemLoadSampler()
+    private var timer: Timer?
+    private var backgroundTimer: Timer?
     /// Eigene Messung für die Menüleiste bei geschlossenem Fenster (CPU und Netzwerk sind
     /// Raten zwischen zwei Messungen und dürfen sich den Zähler nicht mit dem Fenster teilen).
-    @ObservationIgnored private let menuBarSampler = SystemLoadSampler()
+    private let menuBarSampler = SystemLoadSampler()
     /// Systemwerte für die Menüleiste: bei offenem Fenster die des Fensters, sonst die eigenen.
-    @ObservationIgnored private var menuBarLoad = SystemLoad()
+    private var menuBarLoad = SystemLoad()
 
     init() {
         metric = UserDefaults.standard.string(forKey: "metric").flatMap(Metric.init) ?? .power
@@ -212,7 +212,7 @@ final class PowerModel {
 
     /// Detailebene offen: Die Rangliste ist dann nicht zu sehen, die Messung je App ruht
     /// (die Verlaufsmessung läuft dort ohnehin alle 5 Sekunden).
-    @ObservationIgnored var detailOpen = false {
+    var detailOpen = false {
         didSet {
             guard detailOpen != oldValue, !detailOpen, timer != nil else { return }
             // Zurück in der Übersicht: neu aufsetzen, sonst mittelte der erste Wert über die ganze Pause.
@@ -222,9 +222,9 @@ final class PowerModel {
         }
     }
     /// Eine Messung ist unterwegs; die nächste wartet, statt sich dahinter zu stauen.
-    @ObservationIgnored private var sampling = false
+    private var sampling = false
     /// Zählt bei jedem Neuaufsetzen hoch; Ergebnisse älterer Messungen werden verworfen.
-    @ObservationIgnored private var generation = 0
+    private var generation = 0
 
     private func resetSampler() {
         sampler.reset()
@@ -328,7 +328,7 @@ final class PowerModel {
     // MARK: Watt-Anzeige in der Menüleiste
 
     /// Welche Kennzahl neben dem Blitz steht; nil = nur das Symbol.
-    var menuBarMetric: Metric? {
+    @Published var menuBarMetric: Metric? {
         didSet {
             UserDefaults.standard.set(menuBarMetric?.rawValue ?? "none", forKey: "menuBarMetric")
             updateBackgroundTimer()
@@ -399,10 +399,10 @@ final class PowerModel {
 
     // MARK: Start bei der Anmeldung
 
-    private(set) var launchAtLogin = false
+    @Published private(set) var launchAtLogin = false
     /// macOS verlangt eine Freigabe in den Systemeinstellungen (Anmeldeobjekte).
-    private(set) var launchAtLoginNeedsApproval = false
-    private(set) var launchAtLoginFailed = false
+    @Published private(set) var launchAtLoginNeedsApproval = false
+    @Published private(set) var launchAtLoginFailed = false
 
     func setLaunchAtLogin(_ enabled: Bool) {
         do {
@@ -426,10 +426,10 @@ final class PowerModel {
 
     // MARK: Root-Helfer für Systemprozesse
 
-    private(set) var helper = HelperState.missing
-    private(set) var helperBusy = false
+    @Published private(set) var helper = HelperState.missing
+    @Published private(set) var helperBusy = false
     /// Fehlermeldung zum Helfer; bleibt bis zum nächsten Versuch stehen.
-    private(set) var helperMessage: String?
+    @Published private(set) var helperMessage: String?
 
     /// Der Helfer zählt nur, wenn die Prüfung in HelperIntegrity besteht:
     /// Root-Besitz, setuid, keine Rechte außerhalb der Admin-Gruppe, bytegleich.
