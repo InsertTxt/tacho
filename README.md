@@ -4,6 +4,18 @@
 
 [Deutsche Fassung](README.de.md)
 
+## Screenshots
+
+![Tacho in the menu bar, overview open](assets/screenshots/menubar-overview.png)
+
+![Power detail: 1-hour history, an insight with a concrete estimate, energy breakdown](assets/screenshots/details-power.png)
+
+![Memory detail: 24-hour history with memory pressure, warning, treemap breakdown](assets/screenshots/details-memory.png)
+
+![CPU detail: per-core load of the last 60 seconds](assets/screenshots/details-cpu.png)
+
+All screenshots are simulated with fictional data.
+
 ## Why Tacho
 
 Your fan spins up, the battery drains faster than usual, or the Mac feels sluggish. Activity Monitor can tell you why, but it's a big window full of numbers. Tacho is one click away in the menu bar and answers three questions:

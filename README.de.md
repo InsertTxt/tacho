@@ -4,6 +4,18 @@
 
 [English version](README.md)
 
+## Screenshots
+
+![Tacho in der Menüleiste, Übersicht geöffnet](assets/screenshots/menubar-overview.png)
+
+![Detail Leistung: 1-Stunden-Verlauf, Hinweis mit konkreter Schätzung, Energieaufteilung](assets/screenshots/details-power.png)
+
+![Detail Speicher: 24-Stunden-Verlauf mit Speicherdruck, Warnung, Treemap](assets/screenshots/details-memory.png)
+
+![Detail CPU: Auslastung jedes Kerns der letzten 60 Sekunden](assets/screenshots/details-cpu.png)
+
+Alle Screenshots sind mit fiktiven Daten simuliert.
+
 ## Wozu Tacho
 
 Der Lüfter dreht auf, der Akku leert sich schneller als sonst, oder der Mac reagiert träge. Die Aktivitätsanzeige kann das erklären, ist aber ein großes Fenster voller Zahlen. Tacho ist einen Klick entfernt in der Menüleiste und beantwortet drei Fragen:
