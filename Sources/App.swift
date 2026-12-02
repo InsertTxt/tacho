@@ -200,8 +200,19 @@ final class PowerModel: ObservableObject {
     /// Systemwerte für die Menüleiste: bei offenem Fenster die des Fensters, sonst die eigenen.
     private var menuBarLoad = SystemLoad()
 
+    /// „Weniger Systemverbrauch“ (Einstellungen): Verlauf erst ab erstem Öffnen des Fensters,
+    /// Hintergrund-Messungen (Menüleiste, nettop) in größeren Abständen.
+    @Published var lowImpact: Bool {
+        didSet {
+            UserDefaults.standard.set(lowImpact, forKey: "lowImpact")
+            updateBackgroundTimer()
+            if timer == nil { NetworkMonitor.shared.setInterval(lowImpact ? 60 : 30) }
+        }
+    }
+
     init() {
         metric = UserDefaults.standard.string(forKey: "metric").flatMap(Metric.init) ?? .power
+        lowImpact = UserDefaults.standard.bool(forKey: "lowImpact")
         // Früher ein Schalter „Watt in der Menüleiste“; „aus“ bleibt beim Umstieg „Nichts“.
         if let stored = UserDefaults.standard.string(forKey: "menuBarMetric") {
             menuBarMetric = Metric(rawValue: stored)
@@ -277,7 +288,7 @@ final class PowerModel: ObservableObject {
         generation += 1
         // Das Fenster öffnet immer in der Übersicht.
         detailOpen = false
-        NetworkMonitor.shared.setInterval(30)
+        NetworkMonitor.shared.setInterval(lowImpact ? 60 : 30)
         // Letzten Fensterwert stehen lassen, bis die Hintergrundmessung den nächsten hat;
         // aber nur, wenn das Fenster schon gemessen hat.
         if load.memoryTotal > 0 { menuBarLoad = load }
@@ -387,7 +398,7 @@ final class PowerModel: ObservableObject {
                 }
             }
         }
-        let interval: TimeInterval = metric == .cpu || metric == .network ? 10 : 30
+        let interval: TimeInterval = metric == .cpu || metric == .network ? (lowImpact ? 30 : 10) : (lowImpact ? 60 : 30)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 // Bei offenem Fenster aktualisiert tick() ohnehin alle 2 Sekunden.

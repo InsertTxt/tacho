@@ -580,6 +580,13 @@ struct ContentView: View {
                 .fixedSize()
                 .controlSize(.small)
             }
+            settingRow(tr("Weniger Systemverbrauch", "Lower system impact"),
+                       isOn: Binding(get: { model.lowImpact },
+                                     set: { model.lowImpact = $0; history.reschedule() }))
+            Text(tr("Verlauf startet beim ersten Öffnen, Messungen im Hintergrund laufen seltener.",
+                    "History starts on first open; background measurements run less often."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 1) {

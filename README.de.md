@@ -4,6 +4,18 @@
 
 [English version](README.md)
 
+## Screenshots
+
+![Tacho in der Menüleiste, Übersicht geöffnet](assets/screenshots/menubar-overview.png)
+
+![Detail Leistung: 1-Stunden-Verlauf, Hinweis mit konkreter Schätzung, Energieaufteilung](assets/screenshots/details-power.png)
+
+![Detail Speicher: 24-Stunden-Verlauf mit Speicherdruck, Warnung, Treemap](assets/screenshots/details-memory.png)
+
+![Detail CPU: Auslastung jedes Kerns der letzten 60 Sekunden](assets/screenshots/details-cpu.png)
+
+Alle Screenshots sind mit fiktiven Daten simuliert.
+
 ## Wozu Tacho
 
 Der Lüfter dreht auf, der Akku leert sich schneller als sonst, oder der Mac reagiert träge. Die Aktivitätsanzeige kann das erklären, ist aber ein großes Fenster voller Zahlen. Tacho ist einen Klick entfernt in der Menüleiste und beantwortet drei Fragen:
@@ -52,10 +64,10 @@ Außerdem hält Tacho deinen Mac auf Wunsch wach, auch zugeklappt.
 
 ## Voraussetzungen
 
-- macOS 13 (Ventura) oder neuer. Unter macOS 26 (Tahoe) nutzt das Fenster Liquid Glass, unter älteren Versionen hat es einen schlichten Hintergrund.
+- macOS 14 (Sonoma) oder neuer. Unter macOS 26 (Tahoe) nutzt das Fenster Liquid Glass, unter macOS 14 und 15 hat es einen schlichten Hintergrund.
 - Ein Mac mit Apple Silicon
 
-Tacho wird unter macOS 26 entwickelt und getestet. Es baut bis macOS 13 herunter, ist dort aber bisher nicht getestet. Rückmeldungen sind willkommen.
+Tacho wird unter macOS 26 entwickelt und getestet. Es baut für macOS 14 und 15, ist dort aber noch nicht getestet. Rückmeldungen sind willkommen.
 
 ## Installation
 
@@ -67,7 +79,7 @@ Tacho wird unter macOS 26 entwickelt und getestet. Es baut bis macOS 13 herunter
 
 ### Aus dem Quellcode bauen
 
-Zum Bauen brauchst du **Xcode 26**, auch für macOS 13. Die Command Line Tools allein genügen nicht: Aktuelle SwiftUI-Eigenschaften wie `@State` sind Makros, deren Compiler-Plugin nur mit Xcode ausgeliefert wird.
+Zum Bauen brauchst du **Xcode 26**, auch für macOS 14 oder 15. Die Command Line Tools allein genügen nicht: Aktuelle SwiftUI-Eigenschaften wie `@State` sind Makros, deren Compiler-Plugin nur mit Xcode ausgeliefert wird.
 
 ```bash
 git clone https://github.com/InsertTxt/tacho.git

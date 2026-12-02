@@ -4,6 +4,18 @@
 
 [Deutsche Fassung](README.de.md)
 
+## Screenshots
+
+![Tacho in the menu bar, overview open](assets/screenshots/menubar-overview.png)
+
+![Power detail: 1-hour history, an insight with a concrete estimate, energy breakdown](assets/screenshots/details-power.png)
+
+![Memory detail: 24-hour history with memory pressure, warning, treemap breakdown](assets/screenshots/details-memory.png)
+
+![CPU detail: per-core load of the last 60 seconds](assets/screenshots/details-cpu.png)
+
+All screenshots are simulated with fictional data.
+
 ## Why Tacho
 
 Your fan spins up, the battery drains faster than usual, or the Mac feels sluggish. Activity Monitor can tell you why, but it's a big window full of numbers. Tacho is one click away in the menu bar and answers three questions:
@@ -40,6 +52,7 @@ Tacho also keeps your Mac awake on demand, with or without the lid closed.
 **Other**
 - English and German, following your system language.
 - Light and dark mode, VoiceOver, Reduce Motion.
+- Optional **Lower system impact** (Settings): the 24 h history starts when the window is first opened, and background measurements (menu bar value, nettop) run at larger intervals. Background use drops to a few hundredths of a percent of one core.
 
 ## Privacy and cost
 
@@ -52,10 +65,10 @@ Tacho also keeps your Mac awake on demand, with or without the lid closed.
 
 ## Requirements
 
-- macOS 13 (Ventura) or later. On macOS 26 (Tahoe) the window uses Liquid Glass; on older versions it has a plain background.
+- macOS 14 (Sonoma) or later. On macOS 26 (Tahoe) the window uses Liquid Glass; on macOS 14 and 15 it has a plain background.
 - A Mac with Apple Silicon
 
-Tacho is developed and tested on macOS 26. It builds down to macOS 13, but has only been tested on macOS 26 so far. Reports are welcome.
+Tacho is developed and tested on macOS 26. It builds for macOS 14 and 15, but has not been tested there yet. Reports are welcome.
 
 ## Installation
 
@@ -67,7 +80,7 @@ Tacho is developed and tested on macOS 26. It builds down to macOS 13, but has o
 
 ### Build from source
 
-Building requires **Xcode 26**, also when you build for macOS 13. The Command Line Tools alone are not enough: current SwiftUI property wrappers such as `@State` are macros whose compiler plugin only ships with Xcode.
+Building requires **Xcode 26**, also when you build for macOS 14 or 15. The Command Line Tools alone are not enough: current SwiftUI property wrappers such as `@State` are macros whose compiler plugin only ships with Xcode.
 
 ```bash
 git clone https://github.com/InsertTxt/tacho.git
