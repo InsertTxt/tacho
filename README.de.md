@@ -52,6 +52,7 @@ Außerdem hält Tacho deinen Mac auf Wunsch wach, auch zugeklappt.
 **Sonst**
 - Englisch und Deutsch, je nach Systemsprache.
 - Helles und dunkles Design, VoiceOver, „Bewegung reduzieren“.
+- Optional **„Weniger Systemverbrauch“** (Einstellungen): Der 24-Stunden-Verlauf startet erst beim ersten Öffnen des Fensters, Hintergrund-Messungen (Menüleisten-Wert, nettop) laufen in größeren Abständen. Der Verbrauch im Hintergrund sinkt auf wenige Hundertstel Prozent eines Kerns.
 
 ## Datenschutz und Kosten
 
