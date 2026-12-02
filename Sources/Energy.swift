@@ -66,6 +66,24 @@ func networkAmount(_ bytes: Double) -> String {
         + "\u{00A0}" + units[index]
 }
 
+
+/// App-Symbol in kleiner Auflösung für den Cache: Die App zeichnet Symbole nur in 20×20 pt,
+/// das volle Symbol (bis 512 px) belegte pro App leicht ein Megabyte und summierte sich
+/// über die Laufzeit zu Dutzenden Megabyte.
+func smallAppIcon(_ image: NSImage) -> NSImage {
+    let target = NSSize(width: 32, height: 32)
+    if let rep = image.bestRepresentation(for: target, context: nil, hints: nil) {
+        let small = NSImage(size: rep.size)
+        small.addRepresentation(rep)
+        return small
+    }
+    let small = NSImage(size: target)
+    small.lockFocus()
+    image.draw(in: NSRect(origin: .zero, size: target), from: .zero, operation: .sourceOver, fraction: 1)
+    small.unlockFocus()
+    return small
+}
+
 /// Verbrauch einer App (inkl. ihrer Hilfsprozesse): Leistung, Prozessor, Speicher.
 struct AppPower: Identifiable {
     let id: pid_t
@@ -442,7 +460,7 @@ final class EnergySampler {
         }
         for pid in leaders(appOwners, 8) {
             guard let app = apps[pid] else { continue }
-            if iconCache[pid] == nil { iconCache[pid] = app.icon }
+            if iconCache[pid] == nil, let icon = app.icon { iconCache[pid] = smallAppIcon(icon) }
             sample.apps.append(AppPower(id: pid,
                                         name: app.localizedName ?? Self.processName(pid),
                                         app: app, icon: iconCache[pid], watts: next[pid] ?? 0,

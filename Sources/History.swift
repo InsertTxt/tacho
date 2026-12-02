@@ -275,7 +275,7 @@ final class HistoryStore: ObservableObject {
         guard interval > 0.5 else { return }
 
         for app in sample.apps where icons[app.name] == nil {
-            if let icon = app.icon { icons[app.name] = icon }
+            if let icon = app.icon { icons[app.name] = smallAppIcon(icon) }
         }
         let services = sample.servicesTotal
         // Mittlere Leistung seit dem vorigen Punkt aus den Zählern der Telemetrie, kein Sekundenwert.
