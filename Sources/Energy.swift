@@ -113,13 +113,10 @@ struct RawCounters: Sendable {
     var processes: [pid_t: ProcessCounters] = [:]
     /// Zuständige Prozesse laut Root-Helfer; leer ohne Helfer.
     var owners: [pid_t: pid_t] = [:]
-    /// Netzwerkzähler je Prozess; nil, wenn diese Messung nettop auslässt.
-    var network: [pid_t: NetworkCounters]?
-}
-
-struct NetworkCounters: Sendable {
-    var received: UInt64
-    var sent: UInt64
+    /// Netzwerkzähler je Prozess; nil ohne Netzwerkmessung oder vor der ersten Tabelle.
+    var network: NetworkSnapshot?
+    /// Uhrzeit des Einsammelns; an ihr wird gemessen, ob ein Prozess seit der vorigen Messung startete.
+    var wall = Date()
 }
 
 /// Nanosekunden pro Mach-Tick (auf Apple Silicon 125/3).
@@ -143,6 +140,9 @@ struct PowerSample {
     var processes: [ProcessSample] = []
     /// Name je App-Besitzer (PID der App), für die Zuordnung der Prozesse.
     var appNames: [pid_t: String] = [:]
+    /// PIDs, die seit der vorigen Messung an einen neuen Prozess gingen: Wer Namen oder
+    /// Startzeit je PID zwischenspeichert, muss sie dafür verwerfen.
+    var reusedPids: Set<pid_t> = []
 }
 
 // Private, aber stabile libsystem-Funktion (nutzt auch die Aktivitätsanzeige):
@@ -176,10 +176,8 @@ final class EnergySampler {
     var smoothing = true
     /// Werte je Prozess mitliefern (Verlauf: Prozessbaum und Dauerläufer).
     var collectProcesses = false
-    /// Netzwerk nur bei jeder n-ten Messung abfragen (nettop kostet etwa 10 ms);
-    /// dazwischen gelten die letzten Raten.
-    var networkEvery = 1
-    private var networkTick = 0
+    /// Uhrzeit der vorigen Messung.
+    private var lastWall: Date?
     private var lastNetwork: [pid_t: NetworkCounters] = [:]
     private var lastNetworkTime: UInt64 = 0
     private var networkRates: [pid_t: (in: Double, out: Double)] = [:]
@@ -234,37 +232,16 @@ final class EnergySampler {
         return String(decoding: output, as: UTF8.self)
     }
 
-    /// Bytes je Prozess seit dessen Start, nur Verkehr nach außen. nettop sieht auch die
-    /// Prozesse des Systems und braucht dafür keine Root-Rechte.
-    private static func networkCounters() -> [pid_t: NetworkCounters] {
-        let output = runHelper("/usr/bin/nettop",
-                               arguments: ["-P", "-L", "1", "-x", "-n", "-t", "external", "-J", "bytes_in,bytes_out"])
-        var result: [pid_t: NetworkCounters] = [:]
-        for line in output.split(separator: "\n").dropFirst() {
-            let fields = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard fields.count >= 3, let dot = fields[0].lastIndex(of: "."),
-                  let pid = pid_t(fields[0][fields[0].index(after: dot)...]),
-                  let received = UInt64(fields[1]), let sent = UInt64(fields[2]) else { continue }
-            result[pid] = NetworkCounters(received: received, sent: sent)
-        }
-        return result
-    }
-
-    /// Ob die nächste Messung nettop abfragen soll; zählt dabei den Takt weiter. Einmal je
-    /// Messung aufrufen und das Ergebnis an `collect` geben.
-    func wantsNetwork() -> Bool {
-        defer { networkTick += 1 }
-        return networkTick % max(networkEvery, 1) == 0
-    }
-
-    /// Raten je Prozess aus zwei Zählerständen; geschlossene Verbindungen können einen
-    /// Zähler sinken lassen, dann zählt das Intervall als 0.
-    private func updateNetwork(_ current: [pid_t: NetworkCounters], now: UInt64) {
-        if lastNetworkTime != 0, now > lastNetworkTime {
-            let seconds = Double(now - lastNetworkTime) / 1e9
+    /// Raten je Prozess aus zwei Ständen des Netzwerk-Monitors. Dessen Zähler steigen nur;
+    /// ein Prozess ohne Vorwert ist seit dem vorigen Stand hinzugekommen und zählt ganz.
+    private func updateNetwork(_ snapshot: NetworkSnapshot) {
+        // Noch keine neue Tabelle von nettop: Die letzten Raten gelten weiter.
+        guard snapshot.time != lastNetworkTime else { return }
+        if lastNetworkTime != 0, snapshot.time > lastNetworkTime {
+            let seconds = Double(snapshot.time - lastNetworkTime) / 1e9
             var rates: [pid_t: (in: Double, out: Double)] = [:]
-            for (pid, counters) in current {
-                guard let previous = lastNetwork[pid] else { continue }
+            for (pid, counters) in snapshot.counters {
+                let previous = lastNetwork[pid] ?? NetworkCounters(received: 0, sent: 0)
                 let received = counters.received > previous.received
                     ? Double(counters.received - previous.received) / seconds : 0
                 let sent = counters.sent > previous.sent ? Double(counters.sent - previous.sent) / seconds : 0
@@ -272,14 +249,14 @@ final class EnergySampler {
             }
             networkRates = rates
         }
-        lastNetwork = current
-        lastNetworkTime = now
+        lastNetwork = snapshot.counters
+        lastNetworkTime = snapshot.time
     }
 
-    /// Sammelt die Zählerstände aller Prozesse ein. Blockiert für die Dauer der Hilfsprogramme
-    /// (üblich 5–15 ms, bei einem hängenden Programm bis zu 2 s) und fasst keinen Zustand an:
+    /// Sammelt die Zählerstände aller Prozesse ein. Blockiert für die Dauer des Helfers
+    /// (üblich 5–10 ms, bei einem hängenden Helfer bis zu 2 s) und fasst keinen Zustand an:
     /// darf auf jedem Thread laufen.
-    static func collect(helperPath: String?, network: Bool) -> RawCounters {
+    static func collect(helperPath: String?, network: Bool = true) -> RawCounters {
         var raw = RawCounters(time: DispatchTime.now().uptimeNanoseconds)
         if let path = helperPath {
             // Root-Helfer sieht alle Prozesse, auch die des Systems.
@@ -297,15 +274,15 @@ final class EnergySampler {
                 if let counters = counters(pid) { raw.processes[pid] = counters }
             }
         }
-        if network { raw.network = networkCounters() }
+        if network { raw.network = NetworkMonitor.shared.snapshot() }
         return raw
     }
 
     /// Wie `collect`, aber im Hintergrund; das Ergebnis kommt auf dem Main-Actor an.
-    static func collectInBackground(helperPath: String?, network: Bool,
+    static func collectInBackground(helperPath: String?,
                                     completion: @escaping @MainActor @Sendable (RawCounters) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let raw = collect(helperPath: helperPath, network: network)
+            let raw = collect(helperPath: helperPath)
             DispatchQueue.main.async { completion(raw) }
         }
     }
@@ -314,7 +291,7 @@ final class EnergySampler {
         lastNetwork = [:]
         lastNetworkTime = 0
         networkRates = [:]
-        networkTick = 0
+        lastWall = nil
         last = [:]
         lastTime = 0
         smoothed = [:]
@@ -327,8 +304,8 @@ final class EnergySampler {
     /// Misst und wertet in einem Schritt aus; blockiert den aufrufenden Thread. Nur für --dump
     /// und Prüfstände – die App sammelt mit `collectInBackground` und wertet mit `process` aus.
     /// Gibt nil zurück, solange noch kein Vergleichswert vorliegt.
-    func sample() -> PowerSample? {
-        process(Self.collect(helperPath: helperPath, network: wantsNetwork()))
+    func sample(network: Bool = true) -> PowerSample? {
+        process(Self.collect(helperPath: helperPath, network: network))
     }
 
     /// Wertet eingesammelte Zählerstände gegen die der vorigen Messung aus.
@@ -338,10 +315,12 @@ final class EnergySampler {
         let current = raw.processes
         helperOwners = raw.owners
         ownerCache = ownerCache.filter { current[$0.key] != nil }
-        if let network = raw.network { updateNetwork(network, now: now) }
+        if let network = raw.network { updateNetwork(network) }
+        let previousWall = lastWall
         defer {
             last = current
             lastTime = now
+            lastWall = raw.wall
         }
         guard lastTime != 0, now > lastTime else { return nil }
         let seconds = Double(now - lastTime) / 1e9
@@ -363,12 +342,26 @@ final class EnergySampler {
         var networkByOwner: [pid_t: (in: Double, out: Double)] = [:]
         var processes: [ProcessSample] = []
         if collectProcesses { processes.reserveCapacity(current.count) }
+        var reused: Set<pid_t> = []
+        let zero = ProcessCounters(energy: 0, cpuTicks: 0, memory: 0)
         for (pid, counters) in current {
+            // Vergleichswert. Ohne ihn zählte ein Prozess erst ab seiner zweiten Messung: Was er
+            // im Intervall seines Starts verbraucht, fehlte (bei 60 s Takt bis zu einer Minute).
+            var previous = last[pid]
+            if let known = previous, counters.cpuTicks < known.cpuTicks {
+                // CPU-Zeit sinkt nie: Die PID gehört jetzt einem neuen Prozess.
+                previous = zero
+                ownerCache[pid] = nil
+                reused.insert(pid)
+            } else if previous == nil, let previousWall, let start = Self.startTime(pid), start >= previousWall {
+                // Seit der vorigen Messung gestartet: Die Zähler seit dem Start gehören ins Intervall.
+                previous = zero
+            }
             let owner = owner(of: pid, apps: apps)
             memoryByOwner[owner, default: 0] += counters.memory
             var watts = 0.0
             var cpu = 0.0
-            if let previous = last[pid] {
+            if let previous {
                 if counters.energy > previous.energy {
                     watts = Double(counters.energy - previous.energy) / 1e9 / seconds
                     wattsByOwner[owner, default: 0] += watts
@@ -442,6 +435,7 @@ final class EnergySampler {
 
         var sample = PowerSample()
         sample.total = next.values.reduce(0, +)
+        sample.reusedPids = reused
         if collectProcesses {
             sample.processes = processes
             for pid in appOwners { sample.appNames[pid] = apps[pid]?.localizedName ?? Self.processName(pid) }
@@ -519,6 +513,14 @@ final class EnergySampler {
         return info
     }
 
+    /// Startzeit eines Prozesses laut Kernel.
+    private static func startTime(_ pid: pid_t) -> Date? {
+        kinfo(pid).map {
+            let time = $0.kp_proc.p_un.__p_starttime
+            return Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_usec) / 1e6)
+        }
+    }
+
     private static func parentPid(_ pid: pid_t) -> pid_t {
         kinfo(pid)?.kp_eproc.e_ppid ?? 0
     }
@@ -583,9 +585,22 @@ struct PowerStatus {
         }
     }
 
+    /// Aufsummierte Zähler der Telemetrie (mW je Zählschritt, ein Schritt je Sekunde).
+    struct Telemetry {
+        var load: UInt64
+        var loadCount: UInt64
+        var input: UInt64
+    }
+
+    /// Leistung des ganzen Macs. Frisch gelesen ist das der letzte Sekundenwert der Telemetrie,
+    /// den macOS nur etwa einmal pro Minute erneuert; `PowerMeter` ersetzt ihn durch den
+    /// Mittelwert seit der vorigen Aktualisierung.
     var systemWatts: Double?
     /// Leistung, die aus dem Netzteil kommt; 0 im Akkubetrieb, nil ohne Telemetrie.
     var powerIn: Double?
+    /// true, wenn `systemWatts` ein Mittelwert aus den Zählern ist und kein Sekundenwert.
+    var averaged = false
+    var telemetry: Telemetry?
     var battery: Battery?
 
     static func read(includeBattery: Bool = true) -> PowerStatus {
@@ -603,6 +618,12 @@ struct PowerStatus {
            let milliwatts = (telemetry["SystemLoad"] as? NSNumber)?.doubleValue, milliwatts > 0 {
             status.systemWatts = milliwatts / 1000
             status.powerIn = ((telemetry["SystemPowerIn"] as? NSNumber)?.doubleValue ?? 0) / 1000
+            if let load = (telemetry["AccumulatedSystemLoad"] as? NSNumber)?.uint64Value,
+               let count = (telemetry["SystemLoadAccumulatorCount"] as? NSNumber)?.uint64Value {
+                status.telemetry = Telemetry(
+                    load: load, loadCount: count,
+                    input: (telemetry["AccumulatedSystemPowerIn"] as? NSNumber)?.uint64Value ?? 0)
+            }
         }
         guard includeBattery,
               let percent = (property("CurrentCapacity") as? NSNumber)?.intValue
@@ -634,5 +655,41 @@ struct PowerStatus {
         battery.cycles = (property("CycleCount") as? NSNumber)?.intValue
         status.battery = battery
         return status
+    }
+}
+
+/// Bildet aus den aufsummierten Zählern der Telemetrie die mittlere Leistung.
+///
+/// macOS erneuert die Telemetrie nur etwa einmal pro Minute. Der Einzelwert darin ist die
+/// Leistung einer Sekunde und schwankt stark (gemessen 14,2 W, während das Minutenmittel
+/// 5,7 W war); als „Leistung jetzt“ oder als Mittel eines Verlaufspunkts taugt er nicht.
+/// Die Zähler daneben summieren jede Sekunde auf: Ihre Differenz ist das exakte Mittel der
+/// Zeit zwischen zwei Aktualisierungen. Bis zur nächsten Aktualisierung gilt das letzte Mittel.
+struct PowerMeter {
+    private var last: PowerStatus.Telemetry?
+    private var mean: (system: Double, input: Double)?
+
+    /// Ersetzt die Sekundenwerte in `status` durch das Mittel, sobald eines vorliegt.
+    mutating func apply(_ status: inout PowerStatus) {
+        guard let now = status.telemetry else { return }
+        if let last {
+            if now.loadCount > last.loadCount, now.load >= last.load {
+                let steps = Double(now.loadCount - last.loadCount)
+                let system = Double(now.load - last.load) / steps / 1000
+                // Der Netzteil-Zähler steht im Akkubetrieb still; geteilt wird durch die Schritte
+                // des ganzen Intervalls, damit ein teils eingestecktes Netzteil richtig mittelt.
+                let input = now.input >= last.input ? Double(now.input - last.input) / steps / 1000 : 0
+                // Unplausibles (Zählerfehler) verwerfen und beim Sekundenwert bleiben.
+                mean = system > 0 && system < 500 ? (system, input) : nil
+            } else if now.loadCount < last.loadCount {
+                mean = nil   // Zähler neu gestartet
+            }
+        }
+        last = now
+        if let mean {
+            status.systemWatts = mean.system
+            status.powerIn = mean.input
+            status.averaged = true
+        }
     }
 }

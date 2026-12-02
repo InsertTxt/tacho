@@ -61,6 +61,14 @@ final class ProcessDirectory {
         return path
     }
 
+    /// Einträge von PIDs verwerfen, die an einen neuen Prozess gegangen sind.
+    func forget(_ pids: Set<pid_t>) {
+        for pid in pids {
+            cache[pid] = nil
+            paths[pid] = nil
+        }
+    }
+
     /// Einträge beendeter Prozesse verwerfen.
     func prune(keeping alive: Set<pid_t>) {
         cache = cache.filter { alive.contains($0.key) }

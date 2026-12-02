@@ -6,6 +6,9 @@ struct TreemapNode: Identifiable {
     let name: String
     /// Byte.
     let value: Double
+    /// Byte, nach denen die Fläche bemessen wird, wenn sie vom Wert abweicht (siehe
+    /// `treemapNodes`: Apps zählen komprimierten Speicher in voller Größe mit).
+    var weight: Double?
     var color: Color
     /// Kräftige Füllung (Palette): Beschriftung weiß statt in Textfarbe.
     var strong = false
@@ -113,7 +116,7 @@ struct TreemapView: View {
     }
 
     private func place(in bounds: CGRect) -> [Placed] {
-        let rects = Treemap.layout(nodes.map(\.value), in: bounds)
+        let rects = Treemap.layout(nodes.map { $0.weight ?? $0.value }, in: bounds)
         return zip(nodes, rects).map { node, rect in
             let inner = rect.insetBy(dx: Self.gap / 2, dy: Self.gap / 2)
             guard !node.children.isEmpty, inner.width >= 90, inner.height >= 64 else {

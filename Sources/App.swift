@@ -11,9 +11,10 @@ enum Main {
         if arguments.contains("--dump") {
             let sampler = EnergySampler()
             sampler.helperPath = HelperIntegrity.isInstalled() ? HelperIntegrity.helperPath : nil
-            _ = sampler.sample()
+            // Ohne Netzwerk: Die Diagnose gibt es nicht aus und soll kein nettop starten.
+            _ = sampler.sample(network: false)
             Thread.sleep(forTimeInterval: 2)
-            let result = sampler.sample()
+            let result = sampler.sample(network: false)
             if let system = PowerStatus.read().systemWatts {
                 print(String(format: tr("System gesamt: %.1f W", "System total: %.1f W"), system))
             }
@@ -189,6 +190,8 @@ final class PowerModel {
 
     @ObservationIgnored private let sampler = EnergySampler()
     @ObservationIgnored private let loadSampler = SystemLoadSampler()
+    /// Mittelt die Systemleistung über die Zeit zwischen zwei Aktualisierungen der Telemetrie.
+    @ObservationIgnored private var meter = PowerMeter()
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var backgroundTimer: Timer?
     /// Eigene Messung für die Menüleiste bei geschlossenem Fenster (CPU und Netzwerk sind
@@ -206,6 +209,11 @@ final class PowerModel {
             menuBarMetric = UserDefaults.standard.object(forKey: "menuBarWatts") as? Bool == false ? nil : .power
         }
         updateBackgroundTimer()
+        // nettop läuft als eigener Prozess mit; beim Beenden von Tacho mit beenden.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: .main) { _ in
+            NetworkMonitor.shared.stop()
+        }
     }
 
     // MARK: Messung bei offenem Fenster
@@ -248,6 +256,10 @@ final class PowerModel {
         refreshLaunchAtLogin()
         resetSampler()
         loadSampler.reset()
+        // Bei offenem Fenster liefert nettop alle 2 Sekunden eine Tabelle, sonst alle 30.
+        NetworkMonitor.shared.setInterval(2)
+        // Sofort messen (Ausgangsstand), kurz darauf noch einmal: Raten brauchen zwei Messungen.
+        tick()
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -265,29 +277,29 @@ final class PowerModel {
         generation += 1
         // Das Fenster öffnet immer in der Übersicht.
         detailOpen = false
+        NetworkMonitor.shared.setInterval(30)
         // Letzten Fensterwert stehen lassen, bis die Hintergrundmessung den nächsten hat;
         // aber nur, wenn das Fenster schon gemessen hat.
         if load.memoryTotal > 0 { menuBarLoad = load }
     }
 
     private func tick() {
-        setPower(PowerStatus.read())
+        var status = PowerStatus.read()
+        meter.apply(&status)
+        setPower(status)
         let newLoad = loadSampler.sample()
         if newLoad != load { load = newLoad }
         updateMenuBarText()
         // Ohne Animation: Messwerte, die alle 2 Sekunden kommen, wechseln sofort.
         // Eine Animation hier kostete gemessen das Vier- bis Zehnfache an CPU.
-        // nettop kostet etwa 10 ms: alle 2 s nur, wenn Netzwerk gewählt ist, sonst alle 10 s.
-        sampler.networkEvery = metric == .network ? 1 : 5
         // In der Detailebene braucht nur ein Mac ohne Leistungstelemetrie die Summe der Apps
         // (große Zahl bei „Leistung“); sonst ruht die Messung je App dort.
         if detailOpen, metric != .power || power.systemWatts != nil { return }
         guard !sampling else { return }
         sampling = true
         let generation = generation
-        // Helfer und nettop sind eigene Prozesse: im Hintergrund abwarten, hier nur auswerten.
-        EnergySampler.collectInBackground(helperPath: sampler.helperPath,
-                                          network: sampler.wantsNetwork()) { [weak self] raw in
+        // Der Helfer ist ein eigener Prozess: im Hintergrund abwarten, hier nur auswerten.
+        EnergySampler.collectInBackground(helperPath: sampler.helperPath) { [weak self] raw in
             guard let self, generation == self.generation else { return }
             self.sampling = false
             guard let result = self.sampler.process(raw) else { return }
@@ -390,7 +402,10 @@ final class PowerModel {
 
     private func backgroundSample(_ metric: Metric) {
         if metric == .power {
-            power.systemWatts = PowerStatus.read(includeBattery: false).systemWatts
+            var status = PowerStatus.read(includeBattery: false)
+            meter.apply(&status)
+            power.systemWatts = status.systemWatts
+            power.averaged = status.averaged
         } else {
             menuBarLoad = menuBarSampler.sample()
         }

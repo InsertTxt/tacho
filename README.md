@@ -43,7 +43,7 @@ Tacho also keeps your Mac awake on demand, with or without the lid closed.
 
 ## Privacy and cost
 
-- **No network access, no account, no tracking.** The only network-related code reads traffic counters.
+- **No network access, no account, no tracking.** The only network-related code reads traffic counters. For the per-app values Tacho keeps the system tool `nettop` running as a child process; it ends together with Tacho.
 - **Nothing is written to disk.** The 24-hour history lives in memory only and is gone after a restart.
 - **Low overhead** (measured on an M-series MacBook):
   - About 0.05% CPU in the background, with the menu bar value.
@@ -99,7 +99,9 @@ Turn it on under Settings (gear icon) › **Open at Login**.
 - **Keep Awake** uses a standard macOS power assertion. It needs no password and ends when you quit Tacho.
 - **Run with Lid Closed** changes a system-wide setting (`pmset disablesleep`). It needs your administrator password and **stays active after a restart** until you turn it off again. A closed MacBook in a bag can get warm. Tacho shows a dot on its icon as long as it is on.
 - **Values per app are measurements by macOS.** Energy and CPU time come from the kernel's counters per process, the system total from the battery's power telemetry. They match Activity Monitor closely but not to the decimal.
-- **Network** counts only traffic to and from the outside, not traffic between processes on your Mac.
+- **System power is a one-minute average.** macOS refreshes the battery's power telemetry only about once a minute. Tacho shows the exact average between two refreshes, marked "1‑min avg", instead of the single one-second reading the telemetry also contains.
+- **Very short-lived processes are not attributed.** A process that starts and exits between two measurements (every 2 seconds with the window open, every 60 seconds in the background) leaves no counters to read. Its load is part of the Mac's total, but shows up under "Other" instead of its app. Typical cases are builds and scripts that spawn many small processes.
+- **Network** counts only traffic to and from the outside, not traffic between processes on your Mac. The per-app values are somewhat lower than the total: the total is counted at the network interface and includes packet overhead and system traffic that belongs to no process.
 
 ## Uninstall
 
@@ -115,11 +117,11 @@ Tacho stores only a few preferences, such as the selected metric. You can delete
 |---|---|
 | Energy, CPU time, memory per process | `proc_pid_rusage` (`ri_energy_nj`, user + system time, `ri_phys_footprint`) |
 | Which app a process belongs to | the responsible process according to macOS, otherwise the parent process chain |
-| System power, power adapter, battery | `AppleSmartBattery` (`PowerTelemetryData`, `BatteryData`) |
+| System power, power adapter, battery | `AppleSmartBattery` (`PowerTelemetryData`: accumulated counters, averaged between refreshes; `BatteryData`) |
 | CPU load, per core | `host_statistics`, `host_processor_info`; core types from the device tree |
 | GPU utilization | `IOAccelerator` (`PerformanceStatistics`) |
 | Memory, memory pressure, swap | `host_statistics64`, `kern.memorystatus_vm_pressure_level`, `vm.swapusage` |
-| Network per process | `nettop` (external traffic only) |
+| Network per process | a continuously running `nettop` (external traffic only), so closed connections still count |
 | Network total | interface counters (`NET_RT_IFLIST2`, Wi-Fi, Ethernet and cellular only) |
 | Heat | `ProcessInfo.thermalState` |
 
