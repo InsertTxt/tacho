@@ -72,7 +72,7 @@ func networkAmount(_ bytes: Double) -> String {
 /// über die Laufzeit zu Dutzenden Megabyte.
 func smallAppIcon(_ image: NSImage) -> NSImage {
     let target = NSSize(width: 32, height: 32)
-    if let rep = image.bestRepresentation(for: target, context: nil, hints: nil) {
+    if let rep = image.bestRepresentation(for: NSRect(origin: .zero, size: target), context: nil, hints: nil) {
         let small = NSImage(size: rep.size)
         small.addRepresentation(rep)
         return small
