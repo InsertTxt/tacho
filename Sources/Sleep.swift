@@ -13,6 +13,13 @@ struct RunResult: Sendable {
     var succeeded: Bool { status == 0 }
 }
 
+/// Text für ein doppeltes Anführungszeichen in einem AppleScript-Stringliteral escapen,
+/// damit weder „\" noch „\\“ das Literal beenden oder ein Zeichen auslassen können.
+func appleScriptEscaped(_ text: String) -> String {
+    text.replacingOccurrences(of: "\\", with: "\\\\")
+        .replacingOccurrences(of: "\"", with: "\\\"")
+}
+
 /// Steuert die beiden Ruhezustand-Schalter.
 @MainActor @Observable
 final class SleepController {
@@ -106,7 +113,7 @@ final class SleepController {
             : tr("Tacho möchte den Ruhezustand beim Zuklappen ausschalten.",
                  "Tacho wants to keep the Mac running when the lid is closed.")
         let script = "do shell script \"/usr/bin/pmset -a disablesleep \(enabled ? 0 : 1)\" "
-            + "with prompt \"\(prompt)\" with administrator privileges"
+            + "with prompt \"\(appleScriptEscaped(prompt))\" with administrator privileges"
         Self.run("/usr/bin/osascript", ["-e", script]) { [weak self] result in
             guard let self else { return }
             self.lidChangePending = false

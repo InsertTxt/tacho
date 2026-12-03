@@ -21,8 +21,8 @@ enum HelperIntegrity {
     }
 
     /// Der Helfer zählt nur, wenn er Root und der Admin-Gruppe gehört, das setuid-Bit
-    /// trägt, für alle anderen Nutzer keinerlei Rechte gibt und bytegleich zum
-    /// gebauten Helfer ist.
+    /// trägt, die Admin-Gruppe nicht schreiben darf, für alle anderen Nutzer keinerlei
+    /// Rechte gibt und er bytegleich zum gebauten Helfer ist.
     static func isInstalled() -> Bool {
         let attributes = try? FileManager.default.attributesOfItem(atPath: helperPath)
         let owner = (attributes?[.ownerAccountID] as? NSNumber)?.intValue
@@ -32,7 +32,7 @@ enum HelperIntegrity {
         guard owner == 0,
               group == "admin",
               mode & 0o4000 != 0,
-              mode & 0o007 == 0,
+              mode & 0o027 == 0,
               sha256(of: helperPath) == HelperHash.sha256
         else { return false }
         return true

@@ -118,9 +118,11 @@ final class NetworkMonitor: @unchecked Sendable {
         // zurück, wenn Tacho sein Ende der Pipe schließt oder nicht mehr läuft.
         // SIGKILL statt SIGTERM: In seiner Startphase überging nettop SIGTERM (gemessen) und
         // lief dann ohne Aufsicht weiter. Es hält keinen Zustand, der ein Aufräumen bräuchte.
-        let script = "/usr/bin/nettop -P -L 0 -s \(interval) -x -n -t external -J bytes_in,bytes_out <&3 & "
+        // Intervall als benannter Parameter $1, nicht interpoliert: So landet kein Wert
+        // ungeprüft in der Shell-Zeile.
+        let script = "/usr/bin/nettop -P -L 0 -s \"$1\" -x -n -t external -J bytes_in,bytes_out <&3 & "
             + "read line; kill -9 $!"
-        let arguments = ["/bin/sh", "-c", script]
+        let arguments = ["/bin/sh", "-c", script, "sh", String(interval)]
         var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
         defer { argv.forEach { free($0) } }
         var env: [UnsafeMutablePointer<CChar>?] = [nil]

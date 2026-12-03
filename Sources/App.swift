@@ -481,15 +481,14 @@ final class PowerModel {
         }
         helperBusy = true
         helperMessage = nil
-        let escaped = source.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
+        let escaped = appleScriptEscaped(source)
         // Im selben Schritt den Helfer unter dem früheren Namen entfernen (nur eine Passwortabfrage).
         let script = "do shell script \"/bin/mkdir -p /Library/PrivilegedHelperTools && "
             + "/bin/rm -f \(HelperIntegrity.legacyHelperPath) && "
             + "/usr/bin/install -o root -g admin -m 4750 \" & quoted form of \"\(escaped)\" & "
             + "\" \(HelperIntegrity.helperPath)\" "
-            + "with prompt \"" + tr("Tacho möchte einen Helfer installieren, um auch Systemprozesse zu messen.",
-                                    "Tacho wants to install a helper to measure system processes too.") + "\" "
+            + "with prompt \"" + appleScriptEscaped(tr("Tacho möchte einen Helfer installieren, um auch Systemprozesse zu messen.",
+                                    "Tacho wants to install a helper to measure system processes too.")) + "\" "
             + "with administrator privileges"
         SleepController.run("/usr/bin/osascript", ["-e", script]) { [weak self] result in
             guard let self else { return }
@@ -508,8 +507,8 @@ final class PowerModel {
         helperBusy = true
         helperMessage = nil
         let script = "do shell script \"/bin/rm -f \(HelperIntegrity.helperPath) \(HelperIntegrity.legacyHelperPath)\" "
-            + "with prompt \"" + tr("Tacho möchte den Helfer für Systemprozesse entfernen.",
-                                    "Tacho wants to remove the helper for system processes.") + "\" "
+            + "with prompt \"" + appleScriptEscaped(tr("Tacho möchte den Helfer für Systemprozesse entfernen.",
+                                    "Tacho wants to remove the helper for system processes.")) + "\" "
             + "with administrator privileges"
         SleepController.run("/usr/bin/osascript", ["-e", script]) { [weak self] result in
             guard let self else { return }
