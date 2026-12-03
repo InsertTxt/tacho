@@ -108,13 +108,22 @@ enum MenuBarIcon {
         return image
     }
 
+    /// SF Symbols für den Tacho, das erste vorhandene gilt. „gauge.with.dots.needle.33percent“
+    /// gibt es erst ab macOS 14 (SF Symbols 5); unter macOS 13 fehlt es. „gauge.medium“
+    /// (SF Symbols 4, macOS 13) und „speedometer“ (SF Symbols 1) sind die Rückfälle.
+    private static let gaugeSymbolNames = ["gauge.with.dots.needle.33percent", "gauge.medium", "speedometer"]
+
     /// Der Tacho allein, in beiden Zuständen gleich groß.
     private static func symbol(awake: Bool) -> NSImage {
         if let cached = symbolCache[awake] { return cached }
         let configuration = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular, scale: .large)
-        guard let gauge = NSImage(systemSymbolName: "gauge.with.dots.needle.33percent",
-                                  accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration) else { return NSImage() }
+        // Nie ein leeres Bild: Ohne Symbol und ohne Wert (auf Intel-Macs gibt es keine
+        // Leistungstelemetrie, also keinen Wert bei „Leistung“) wäre der Eintrag in der
+        // Menüleiste null Punkt breit. Die App liefe dann unsichtbar und wirkte, als starte sie nicht.
+        let gauge = gaugeSymbolNames.lazy
+            .compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration) }
+            .first ?? drawnGauge()
         let size = NSSize(width: gauge.size.width + 3, height: gauge.size.height)
         let image = NSImage(size: size, flipped: false) { _ in
             gauge.draw(in: NSRect(origin: .zero, size: gauge.size))
@@ -133,6 +142,29 @@ enum MenuBarIcon {
         image.accessibilityDescription = awake ? tr("Tacho, Mac wird wach gehalten", "Tacho, keeping Mac awake") : "Tacho"
         symbolCache[awake] = image
         return image
+    }
+
+    /// Letzter Rückfall, falls keines der SF Symbols vorhanden ist: ein gezeichneter Tacho
+    /// (Bogen mit Nadel) in Menüleistengröße.
+    private static func drawnGauge() -> NSImage {
+        let size = NSSize(width: 19, height: 16)
+        return NSImage(size: size, flipped: false) { _ in
+            NSColor.black.set()
+            let center = NSPoint(x: size.width / 2, y: 4.5)
+            let arc = NSBezierPath()
+            arc.appendArc(withCenter: center, radius: 8, startAngle: -20, endAngle: 200)
+            arc.lineWidth = 1.6
+            arc.lineCapStyle = .round
+            arc.stroke()
+            let needle = NSBezierPath()
+            needle.move(to: center)
+            needle.line(to: NSPoint(x: center.x - 3.5, y: center.y + 5.5))
+            needle.lineWidth = 1.6
+            needle.lineCapStyle = .round
+            needle.stroke()
+            NSBezierPath(ovalIn: NSRect(x: center.x - 1.6, y: center.y - 1.6, width: 3.2, height: 3.2)).fill()
+            return true
+        }
     }
 }
 
@@ -217,7 +249,11 @@ final class PowerModel: ObservableObject {
         if let stored = UserDefaults.standard.string(forKey: "menuBarMetric") {
             menuBarMetric = Metric(rawValue: stored)
         } else {
-            menuBarMetric = UserDefaults.standard.object(forKey: "menuBarWatts") as? Bool == false ? nil : .power
+            // Ohne Leistungstelemetrie (Intel-Macs, Macs ohne Akku) bliebe „Leistung“ ohne Wert;
+            // dann zeigt die Menüleiste beim ersten Start die CPU.
+            let hasPower = PowerStatus.read(includeBattery: false).systemWatts != nil
+            menuBarMetric = UserDefaults.standard.object(forKey: "menuBarWatts") as? Bool == false ? nil
+                : hasPower ? .power : .cpu
         }
         updateBackgroundTimer()
         // nettop läuft als eigener Prozess mit; beim Beenden von Tacho mit beenden.

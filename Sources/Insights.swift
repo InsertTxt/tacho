@@ -133,7 +133,7 @@ enum PowerInsights {
                          " · \(app) uses Avg\u{00A0}\(watts(appLoad))")
             if app != context.frontmost { action = .quit(app: app) }
         }
-        return Insight(id: "runtime", symbol: "battery.50percent", title: title, detail: detail,
+        return Insight(id: "runtime", symbol: "battery.50", title: title, detail: detail,
                        tone: hours < 1 ? .warning : .info,
                        headline: tr("Der Akku reicht noch etwa \(left)\u{00A0}Std.",
                                     "The battery will last about \(left)\u{00A0}h."),
@@ -204,7 +204,7 @@ enum PowerInsights {
         } ?? ""
         let percent = Int((health * 100).rounded())
         return Insight(
-            id: "battery-health", symbol: "battery.25percent",
+            id: "battery-health", symbol: "battery.25",
             title: tr("Der Akku hat noch \(percent)\u{00A0}% seiner ursprünglichen Kapazität.",
                       "The battery has \(percent)% of its original capacity left."),
             detail: tr("Die Laufzeit ist entsprechend kürzer als im Neuzustand\(cycles).",
