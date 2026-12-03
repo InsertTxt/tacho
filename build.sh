@@ -9,7 +9,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Generated
 
 # Zuerst der Helfer: Sein SHA-256 wird in die App einkompiliert (HelperHash.swift),
 # damit die App die gebündelte und die installierte Root-Binary prüfen kann.
-clang -O2 -Wall -target arm64-apple-macosx13.0 \
+# Universal-Binary (arm64 + x86_64): Die macOS-13-Version läuft so auch auf Intel-Macs.
+clang -O2 -Wall -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
   Helper/helper.c -o "$APP/Contents/Resources/tacho-helper"
 HASH="$(shasum -a 256 "$APP/Contents/Resources/tacho-helper" | cut -d' ' -f1)"
 cat >build/Generated/HelperHash.swift <<SWIFT
@@ -19,8 +20,9 @@ enum HelperHash {
 }
 SWIFT
 
+# Zwei -target-Angaben erzeugen eine Universal-Binary (arm64 + x86_64).
 swiftc -O -swift-version 6 -parse-as-library \
-  -target arm64-apple-macosx13.0 \
+  -target arm64-apple-macosx13.0 -target x86_64-apple-macosx13.0 \
   Sources/*.swift build/Generated/HelperHash.swift -o "$APP/Contents/MacOS/Tacho"
 
 # Sprachen: Englisch ist Standard, Deutsch bei deutschem System. Die Texte stehen im Code
@@ -53,8 +55,8 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIconFile</key><string>Tacho</string>
   <key>CFBundleIconName</key><string>Tacho</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.3</string>
-  <key>CFBundleVersion</key><string>4</string>
+  <key>CFBundleShortVersionString</key><string>1.4</string>
+  <key>CFBundleVersion</key><string>5</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
 </dict>

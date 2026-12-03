@@ -28,10 +28,14 @@ final class CoreMonitor: ObservableObject {
     private let host = mach_host_self()
 
     init() {
-        let name = Self.sysctlString("hw.perflevel0.name") ?? "Performance"
-        performanceTitle = switch name {
-        case "Performance": tr("Leistungskerne", "Performance cores")
-        default: tr("\(name)-Kerne", "\(name) cores")
+        if let name = Self.sysctlString("hw.perflevel0.name") {
+            performanceTitle = switch name {
+            case "Performance": tr("Leistungskerne", "Performance cores")
+            default: tr("\(name)-Kerne", "\(name) cores")
+            }
+        } else {
+            // Intel-Macs haben keine P/E-Kernarten; alle Kerne landen in einer Gruppe.
+            performanceTitle = tr("Kerne", "Cores")
         }
     }
 

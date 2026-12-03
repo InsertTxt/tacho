@@ -9,7 +9,7 @@ Conventions for publishing Tacho on GitHub (InsertTxt/tacho):
    Never edit an existing release or re-upload (`--clobber`) its assets — published
    releases stay immutable. A fix goes out as v1.2.1, not as a changed v1.2.
 3. **Two downloads per release**, built from the two branches:
-   - `Tacho-macOS-13-Ventura.zip` — branch `ventura`, `LSMinimumSystemVersion 13.0`
+   - `Tacho-macOS-13-Ventura.zip` — branch `ventura`, `LSMinimumSystemVersion 13.0`, **universal binary (arm64 + x86_64, also Intel-Macs)**
    - `Tacho-macOS-14-Sonoma.zip` — branch `main`, `LSMinimumSystemVersion 14.0`
 4. Build each zip in its branch with `./build.sh && ./build.sh release`, verify the zip
    (binary `minos`, `Info.plist`, icons present), then upload both to the new release.

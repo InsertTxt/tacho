@@ -66,7 +66,7 @@ Tacho also keeps your Mac awake on demand, with or without the lid closed.
 ## Requirements
 
 - macOS 14 (Sonoma) or later. On macOS 26 (Tahoe) the window uses Liquid Glass; on macOS 14 and 15 it has a plain background.
-- A Mac with Apple Silicon
+- Apple Silicon or Intel Mac — the macOS 13 build is a universal binary (arm64 + x86_64)
 
 Tacho is developed and tested on macOS 26. It builds for macOS 14 and 15, but has not been tested there yet. Reports are welcome.
 
