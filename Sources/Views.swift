@@ -408,15 +408,16 @@ struct ContentView: View {
     }
 
     /// Symbol der Stromquelle: Netzteil, Akkustand oder (ohne Akku) der Blitz.
+    /// Namen aus SF Symbols 1–3: Die neueren „battery.…percent“ gibt es erst ab macOS 14.
     private var sourceSymbol: String {
         guard let battery = model.power.battery else { return "bolt.fill" }
-        if battery.external { return battery.charging ? "battery.100percent.bolt" : "powerplug.fill" }
+        if battery.external { return battery.charging ? "battery.100.bolt" : "powerplug.fill" }
         switch battery.percent {
-        case 88...: return "battery.100percent"
-        case 63...: return "battery.75percent"
-        case 38...: return "battery.50percent"
-        case 13...: return "battery.25percent"
-        default: return "battery.0percent"
+        case 88...: return "battery.100"
+        case 63...: return "battery.75"
+        case 38...: return "battery.50"
+        case 13...: return "battery.25"
+        default: return "battery.0"
         }
     }
 
