@@ -90,11 +90,12 @@ enum MenuBarIcon {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
         let width = widest(metric).map { NSAttributedString(string: $0, attributes: attributes).size().width }
             .max() ?? 0
-        let value = NSAttributedString(string: text, attributes: attributes)
+        // Unveränderlich, also von jedem Thread aus lesbar (siehe drawn(size:_:)).
+        nonisolated(unsafe) let value = NSAttributedString(string: text, attributes: attributes)
         let gap: CGFloat = 4
         let size = NSSize(width: (symbol.size.width + gap + width).rounded(.up),
                           height: max(symbol.size.height, value.size().height).rounded(.up))
-        let image = NSImage(size: size, flipped: false) { _ in
+        let image = drawn(size: size) { _ in
             symbol.draw(in: NSRect(x: 0, y: (size.height - symbol.size.height) / 2,
                                    width: symbol.size.width, height: symbol.size.height))
             // Linksbündig am Symbol; der Rest der festen Breite bleibt frei.
@@ -106,6 +107,16 @@ enum MenuBarIcon {
                                                  : "Tacho, ") + text
         last = (key, image)
         return image
+    }
+
+    /// Bild mit Zeichen-Handler, der auf jedem Thread laufen darf. Ein Closure, das in diesem
+    /// @MainActor-Typ entsteht, wäre in Swift 6 an den Main-Thread gebunden, und Swift prüft das
+    /// beim Aufruf. AppKit zeichnet das Menüleistenbild aber nicht immer auf dem Main-Thread; dann
+    /// bräche die App beim Start ab (_dispatch_assert_queue_fail) und bliebe unsichtbar.
+    /// @Sendable macht den Handler nonisolated, die Prüfung entfällt.
+    nonisolated private static func drawn(size: NSSize,
+                                          _ handler: @escaping @Sendable (NSRect) -> Bool) -> NSImage {
+        NSImage(size: size, flipped: false, drawingHandler: handler)
     }
 
     /// SF Symbols für den Tacho, das erste vorhandene gilt. „gauge.with.dots.needle.33percent“
@@ -125,7 +136,7 @@ enum MenuBarIcon {
                 .withSymbolConfiguration(configuration) }
             .first ?? drawnGauge()
         let size = NSSize(width: gauge.size.width + 3, height: gauge.size.height)
-        let image = NSImage(size: size, flipped: false) { _ in
+        let image = drawn(size: size) { _ in
             gauge.draw(in: NSRect(origin: .zero, size: gauge.size))
             if awake {
                 let dot = NSRect(x: size.width - 6.5, y: size.height - 6.5, width: 6, height: 6)
@@ -148,7 +159,7 @@ enum MenuBarIcon {
     /// (Bogen mit Nadel) in Menüleistengröße.
     private static func drawnGauge() -> NSImage {
         let size = NSSize(width: 19, height: 16)
-        return NSImage(size: size, flipped: false) { _ in
+        return drawn(size: size) { _ in
             NSColor.black.set()
             let center = NSPoint(x: size.width / 2, y: 4.5)
             let arc = NSBezierPath()
