@@ -20,10 +20,16 @@ enum HelperHash {
 }
 SWIFT
 
-# Zwei -target-Angaben erzeugen eine Universal-Binary (arm64 + x86_64).
+# Universal-Binary (arm64 + x86_64): zwei dünne Builds, dann lipo. (Mehrere -target-Angaben
+# in einem swiftc-Aufruf liefern hier nur den letzten Slice.)
 swiftc -O -swift-version 6 -parse-as-library \
-  -target arm64-apple-macosx13.0 -target x86_64-apple-macosx13.0 \
-  Sources/*.swift build/Generated/HelperHash.swift -o "$APP/Contents/MacOS/Tacho"
+  -target arm64-apple-macosx13.0 \
+  Sources/*.swift build/Generated/HelperHash.swift -o build/Generated/Tacho-arm64
+swiftc -O -swift-version 6 -parse-as-library \
+  -target x86_64-apple-macosx13.0 \
+  Sources/*.swift build/Generated/HelperHash.swift -o build/Generated/Tacho-x86_64
+lipo -create build/Generated/Tacho-arm64 build/Generated/Tacho-x86_64 \
+  -output "$APP/Contents/MacOS/Tacho"
 
 # Sprachen: Englisch ist Standard, Deutsch bei deutschem System. Die Texte stehen im Code
 # (tr("Deutsch", "English")); die lproj-Ordner melden die Sprachen bei macOS an, damit auch
